@@ -1,0 +1,9 @@
+# Example Caddyfile for automatic HTTPS reverse proxy in front of soapbox-server.
+# Replace abgo.example.com with your domain name and ensure DNS A/AAAA points to this host.
+
+abgo.example.com {
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+}

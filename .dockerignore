@@ -1,0 +1,16 @@
+.git
+.github
+.env
+.env.*
+bin/
+data/
+logs/
+docs/
+tools/
+*.exe
+*.test
+coverage.out
+docker-compose.yml
+Caddyfile.example
+README.md
+LICENSE

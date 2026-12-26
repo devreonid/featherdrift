@@ -1,0 +1,12 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Build outputs & runtime data
+bin/
+data/
+logs/
+*.exe
+*.test
+coverage.out

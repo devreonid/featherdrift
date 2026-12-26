@@ -1,0 +1,12 @@
+{
+  "announcements": [
+    {
+      "id": "welcome-1",
+      "enabled": false,
+      "sender": "server",
+      "class": "announcement",
+      "content": "Welcome to Soapbox Server!",
+      "timestamp": 1735689600000
+    }
+  ]
+}

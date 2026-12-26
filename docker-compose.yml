@@ -1,0 +1,96 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: soapbox
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_DB: soapbox
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U soapbox -d soapbox"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    image: ghcr.io/kukymbr/goose-docker:3.24.1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GOOSE_DRIVER: postgres
+      GOOSE_DBSTRING: postgres://soapbox:${POSTGRES_PASSWORD:-changeme}@postgres:5432/soapbox?sslmode=disable
+      GOOSE_MIGRATION_DIR: /migrations
+    volumes:
+      - ./migrations:/migrations:ro
+    command: ["up"]
+
+  soapbox-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8080
+      APP_ENV: ${APP_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAX_BODY_BYTES: ${MAX_BODY_BYTES:-1048576}
+      DATABASE_URL: postgres://soapbox:${POSTGRES_PASSWORD:-changeme}@postgres:5432/soapbox?sslmode=disable
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      DEVICE_HASH_PEPPER: ${DEVICE_HASH_PEPPER:-replace-with-random-32-byte-hex-secret}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      SEED_DUMMY_DATA: ${SEED_DUMMY_DATA:-true}
+      SAVE_BLOCK_XXTEA_KEY: ${SAVE_BLOCK_XXTEA_KEY:-}
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-60}
+      RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-120}
+      NEBULA_ENFORCE_AUTH: ${NEBULA_ENFORCE_AUTH:-true}
+      NEBULA_SIGNING_KEY: ${NEBULA_SIGNING_KEY:-}
+      NEBULA_SIGNING_SECRET: ${NEBULA_SIGNING_SECRET:-}
+      CLEANUP_INTERVAL_MINUTES: ${CLEANUP_INTERVAL_MINUTES:-60}
+      MESSAGE_RETENTION_DAYS: ${MESSAGE_RETENTION_DAYS:-30}
+      CONFIG_DIR: /app/configs/examples
+      ASSETS_DIR: /app/configs/assets
+      CAPTURE_MODE: ${CAPTURE_MODE:-false}
+      CAPTURE_DIR: /app/logs/captures
+    volumes:
+      - ./logs/captures:/app/logs/captures
+    ports:
+      - "${SERVER_BIND_HOST:-127.0.0.1}:${SERVER_HOST_PORT:-8080}:8080"
+
+  mitmproxy:
+    image: mitmproxy/mitmproxy:11.0.2
+    profiles: ["capture"]
+    depends_on:
+      soapbox-server:
+        condition: service_started
+    command:
+      [
+        "mitmdump",
+        "--listen-host", "0.0.0.0",
+        "--listen-port", "8081",
+        "--set", "block_global=false",
+        "--set", "connection_strategy=lazy",
+        "--ignore-hosts", "^(?!.*(rovio\\.com|hatch\\.kids|exient\\.com)(:\\d+)?$).*",
+        "-s", "/tools/forward_to_soapbox.py"
+      ]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      SOAPBOX_UPSTREAM_HOST: soapbox-server
+      SOAPBOX_UPSTREAM_PORT: "8080"
+      TARGET_DOMAIN_SUFFIXES: ${TARGET_DOMAIN_SUFFIXES:-rovio.com,hatch.kids,exient.com}
+    volumes:
+      - ./tools/mitm:/tools:ro
+      - ./logs/mitmproxy:/home/mitmproxy/.mitmproxy
+    ports:
+      - "${PROXY_BIND_HOST:-127.0.0.1}:8081:8081"
+
+volumes:
+  postgres_data:

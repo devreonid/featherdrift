@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "maintenance": false,
+  "min_client_version": "1.0.0",
+  "features": {
+    "cloud_save": true,
+    "events": true,
+    "multiplayer": true
+  },
+  "notes": "Example remote configuration served by /api/v1/config/default."
+}
